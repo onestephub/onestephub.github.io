@@ -17,9 +17,46 @@
 <!-- credentialless: 구글 계정이 여러 개 로그인돼 있어도 열리도록 구글 쿠키 없이 불러옵니다 (크롬·엣지) -->
 <iframe id="app" title="이음" allow="fullscreen" credentialless></iframe>
 <script>
+  // 로그인 유지: 안쪽 앱이 보낸 로그인 표를 이 주소에만 최대 6시간 보관합니다. (주소에는 넣지 않습니다)
+  var KEY = 'eum_student_session';
+  var KEEP_MS = 6 * 60 * 60 * 1000;
+  var frame = document.getElementById('app');
+  function forget() { try { localStorage.removeItem(KEY); } catch (err) {} }
+  function saved() {
+    try {
+      var v = JSON.parse(localStorage.getItem(KEY));
+      var age = v ? Date.now() - v.at : -1;
+      if (v && typeof v.token === 'string' && age >= 0 && age < KEEP_MS) return v.token;
+    } catch (err) {}
+    forget();
+    return '';
+  }
+  // 구글 앱 주소에서 왔고, 보낸 창이 내 안쪽 틀 속에 있을 때만 받습니다.
+  function fromApp(e) {
+    if (!/^https:\/\/(script\.google\.com|[a-z0-9-]+-script\.googleusercontent\.com)$/.test(e.origin)) return false;
+    var w = e.source;
+    for (var i = 0; w && i < 10; i++) {
+      if (w === frame.contentWindow) return true;
+      if (w === window || w === w.parent) return false;
+      w = w.parent;
+    }
+    return false;
+  }
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!fromApp(e) || !d || d.eum !== 1 || d.role !== 'student') return;
+    if (d.type === 'save' && typeof d.token === 'string' && /^[A-Za-z0-9-]{20,200}$/.test(d.token)) {
+      try { localStorage.setItem(KEY, JSON.stringify({ token: d.token, at: Date.now() })); } catch (err) {}
+    } else if (d.type === 'clear') {
+      forget();
+    } else if (d.type === 'load') {
+      e.source.postMessage({ eum: 1, type: 'session', role: 'student', token: saved() }, e.origin);
+    }
+  });
+  saved(); // 6시간이 지난 것은 바로 지웁니다.
   // 학생용 앱을 이 주소 안에서 띄웁니다.
   var APP = 'https://script.google.com/macros/s/AKfycby3l6QmSFk_1dQsQG_cjN1EnPz_zbN_yoTmz7-4BCQd4ho5CjDUJJGrKHKR6ol78yqzuQ/exec';
-  document.getElementById('app').src = APP + '?page=student';
+  frame.src = APP + '?page=student';
 </script>
 </body>
 </html>
