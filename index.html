@@ -11,11 +11,17 @@
 <style>
   html, body { margin: 0; height: 100%; background: #faf7f1; overflow: hidden; }
   iframe { display: block; border: 0; width: 100%; height: 100vh; height: 100dvh; }
+  /* 전자칠판 전체화면 버튼 (칠판 화면이 오른쪽 위를 비워 둡니다) */
+  #fs { position: fixed; top: 2.4vh; right: 1.2vw; padding: .5em .7em; border: 1px solid #d4c5ae; border-radius: 8px;
+    background: #faf7f1; color: #8a5a2b; font: 700 min(.85vw, 1.5vh)/1.2 "Malgun Gothic", sans-serif; cursor: pointer; white-space: nowrap; }
+  #fs[hidden] { display: none; }
+  @media (display-mode: fullscreen) { #fs { display: none; } }
 </style>
 </head>
 <body>
 <!-- credentialless: 구글 계정이 여러 개 로그인돼 있어도 열리도록 구글 쿠키 없이 불러옵니다 (크롬·엣지) -->
 <iframe id="app" title="이음 교무실" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" credentialless></iframe>
+<button type="button" id="fs" hidden>전체화면</button>
 <script>
   // 로그인 유지: 안쪽 앱이 보낸 로그인 표를 이 주소에만 최대 6시간 보관합니다. (주소에는 넣지 않습니다)
   var KEY = 'eum_teacher_session';
@@ -48,21 +54,56 @@
     if (d.type === 'save' && typeof d.token === 'string' && /^[A-Za-z0-9-]{20,200}$/.test(d.token)) {
       try { localStorage.setItem(KEY, JSON.stringify({ token: d.token, at: Date.now() })); } catch (err) {}
     } else if (d.type === 'clear') {
-      forget();
+      // 만료로 지우라는 요청은 같은 표일 때만. (다른 창이 새로 저장한 로그인은 남깁니다)
+      if (!d.token || saved() === d.token) forget();
     } else if (d.type === 'load') {
+      appWin = e.source;
+      appOrigin = e.origin;
       e.source.postMessage({ eum: 1, type: 'session', role: 'teacher', token: saved() }, e.origin);
     }
   });
   saved(); // 6시간이 지난 것은 바로 지웁니다.
-  // 구글 Apps Script 앱을 이 주소 안에서 띄웁니다. 반 번호(ban)와 page만 넘깁니다.
+  // 창으로 돌아오면 안쪽 앱에 알려 할 일을 새로 읽게 합니다.
+  var appWin = null, appOrigin = '';
+  function nudge() {
+    if (!appWin || document.visibilityState !== 'visible') return;
+    try { appWin.postMessage({ eum: 1, type: 'focus', role: 'teacher' }, appOrigin); } catch (err) {}
+  }
+  window.addEventListener('focus', nudge);
+  document.addEventListener('visibilitychange', nudge);
+  // 구글 Apps Script 앱을 이 주소 안에서 띄웁니다. 반 번호(ban)와 page(board, todo)만 넘깁니다.
   var APP = 'https://script.google.com/macros/s/AKfycby3l6QmSFk_1dQsQG_cjN1EnPz_zbN_yoTmz7-4BCQd4ho5CjDUJJGrKHKR6ol78yqzuQ/exec';
   var from = new URLSearchParams(location.search);
   var to = new URLSearchParams();
   if (/^\d{1,2}$/.test(from.get('ban') || '')) to.set('ban', from.get('ban'));
-  if (from.get('page') === 'board') to.set('page', 'board');
+  if (from.get('page') === 'board' || from.get('page') === 'todo') to.set('page', from.get('page'));
   var q = to.toString();
-  if (q) document.title = '학년 공지';
+  if (q) document.title = to.get('page') === 'todo' && !to.has('ban') ? '이음 할 일' : '학년 공지';
   frame.src = APP + (q ? '?' + q : '');
+  // 전자칠판(?ban=)에서만 전체화면 버튼. 바깥 페이지를 눌러야 전체화면이 확실히 됩니다.
+  var fs = document.getElementById('fs');
+  var root = document.documentElement;
+  if (to.has('ban') && root.requestFullscreen) {
+    fs.hidden = false;
+    var wake = function () {
+      if (!document.fullscreenElement || !navigator.wakeLock) return;
+      navigator.wakeLock.request('screen').then(function (lock) {
+        if (!document.fullscreenElement) lock.release();
+        else document.addEventListener('fullscreenchange', function () { lock.release(); }, { once: true });
+      }).catch(function () {});
+    };
+    fs.addEventListener('click', function () {
+      var p = root.requestFullscreen();
+      if (p && p.catch) p.catch(function () {});
+    });
+    document.addEventListener('fullscreenchange', function () {
+      fs.hidden = !!document.fullscreenElement;
+      wake();
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') wake();
+    });
+  }
 </script>
 </body>
 </html>
