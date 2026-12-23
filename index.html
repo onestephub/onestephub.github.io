@@ -80,18 +80,44 @@
   // 화면을 누를 때 방문 기록에 칸 하나를 깔고, 뒤로 버튼으로 칸에서 내려오면 안쪽 앱에 물어봅니다.
   var exitBox = document.getElementById('exit');
   var waiting = 0, asking = 0;
+  // 새 크롬 · 삼성 인터넷: 방문 기록 대신 감시자(CloseWatcher)가 뒤로 버튼을 받습니다. (수학 앱과 같은 방식)
+  // 화면을 누르기 전에는 이 페이지의 감시자가, 누른 뒤에는 앱 안의 감시자가 받습니다.
+  var isBoard = /[?&](ban=|page=board)/.test(location.search);
+  var useWatcher = typeof window.CloseWatcher === 'function' && !isBoard;
+  var watcher = null;
+  function tellApp(type) {
+    if (!appWin) return false;
+    try { appWin.postMessage({ eum: 1, type: type, role: 'teacher' }, appOrigin); return true; } catch (err) { return false; }
+  }
+  function watch() {
+    if (!useWatcher || watcher) return;
+    try {
+      watcher = new window.CloseWatcher();
+      watcher.onclose = function () { watcher = null; watch(); askApp(); };
+    } catch (err) { watcher = null; }
+  }
+  function unwatch() { if (watcher) { watcher.destroy(); watcher = null; } }
+  function askApp() {
+    if (waiting || asking) return;
+    waiting = setTimeout(showExit, 800);
+    if (!tellApp('back')) showExit();
+  }
   function atGuard() { return !!(history.state && history.state.eum === 'guard'); }
   function hideExit() { clearTimeout(asking); asking = 0; exitBox.hidden = true; }
   function showExit() {
     clearTimeout(waiting); waiting = 0;
     exitBox.hidden = false;
+    // 안내가 떠 있는 동안은 감시자를 끕니다 → 다음 뒤로 버튼에 앱이 꺼집니다.
+    unwatch(); if (useWatcher) tellApp('hush');
     // 2초 안에 한 번 더 누르면 종료. 지나면 깔아 둔 칸으로 되돌아갑니다.
-    asking = setTimeout(function () { hideExit(); if (!atGuard()) history.go(1); }, 2000);
+    asking = setTimeout(function () {
+      hideExit();
+      if (useWatcher) { watch(); tellApp('arm'); } else if (!atGuard()) history.go(1);
+    }, 2000);
   }
   window.addEventListener('popstate', function () {
-    if (atGuard() || waiting || asking) return;
-    waiting = setTimeout(showExit, 800);
-    try { appWin.postMessage({ eum: 1, type: 'back', role: 'teacher' }, appOrigin); } catch (err) { showExit(); }
+    if (useWatcher || atGuard()) return;
+    askApp();
   });
   // 안쪽 앱의 신호는 화면 이동에만 씁니다.
   window.addEventListener('message', function (e) {
@@ -102,12 +128,19 @@
       appWin = e.source;
       appOrigin = e.origin;
       clearTimeout(waiting); waiting = 0;
+      if (useWatcher) { if (asking) { hideExit(); watch(); tellApp('arm'); } return; }
       hideExit();
       if (!atGuard()) history.pushState({ eum: 'guard' }, '');
     } else if (d.type === 'backResult' && waiting && e.source === appWin) {
       if (d.moved !== true) { showExit(); return; }
       clearTimeout(waiting); waiting = 0;
-      history.go(1);
+      if (!useWatcher) history.go(1);
+    } else if (d.type === 'load' && useWatcher) {
+      appWin = e.source;
+      appOrigin = e.origin;
+      tellApp('arm');
+    } else if (d.type === 'exitAsk' && useWatcher && !asking) {
+      showExit();
     }
   });
   // 구글 Apps Script 앱을 이 주소 안에서 띄웁니다. 반 번호(ban)와 page(board, todo)만 넘깁니다.
@@ -143,6 +176,7 @@
       if (document.visibilityState === 'visible') wake();
     });
   }
+  watch();
 </script>
 </body>
 </html>
