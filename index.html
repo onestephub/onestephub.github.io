@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f1e9dc">
+<title>학년부</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #faf7f1; overflow: hidden; }
+  iframe { display: block; border: 0; width: 100%; height: 100vh; height: 100dvh; }
+</style>
+</head>
+<body>
+<iframe id="app" title="학년부" allow="fullscreen"></iframe>
+<script>
+  // 구글 Apps Script 앱을 이 주소 안에서 띄웁니다. 반 번호(ban)와 page만 넘깁니다.
+  var APP = 'https://script.google.com/macros/s/AKfycby3l6QmSFk_1dQsQG_cjN1EnPz_zbN_yoTmz7-4BCQd4ho5CjDUJJGrKHKR6ol78yqzuQ/exec';
+  var from = new URLSearchParams(location.search);
+  var to = new URLSearchParams();
+  if (/^\d{1,2}$/.test(from.get('ban') || '')) to.set('ban', from.get('ban'));
+  if (from.get('page') === 'board') to.set('page', 'board');
+  var q = to.toString();
+  if (q) document.title = '학년 공지';
+  document.getElementById('app').src = APP + (q ? '?' + q : '');
+</script>
+</body>
+</html>
