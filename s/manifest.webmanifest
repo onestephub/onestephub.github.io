@@ -1,10 +1,10 @@
 {
-  "id": "/s/",
+  "id": "/s/index.html",
   "name": "이음",
   "short_name": "이음",
   "lang": "ko",
-  "start_url": "/s/",
-  "scope": "/s/",
+  "start_url": "/s/index.html",
+  "scope": "/s/index.html",
   "display": "standalone",
   "background_color": "#faf7f1",
   "theme_color": "#f1e9dc",
